@@ -14,9 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
 TF_LAUNCHER = [sys.executable, str(ROOT / "scripts/terraform")]
 
 sys.path.insert(0, str(ROOT / "scripts"))
-from common import cf_get_zone, get_env  # noqa: E402
+from common import cf_get, cf_get_zone, cf_patch, get_env  # noqa: E402
 from plan_guard import check_plan  # noqa: E402
-from validate_inputs import validate_all  # noqa: E402
+from validate_inputs import load_json_strict, validate_all  # noqa: E402
 
 
 def run_tf(args, capture=False, check=True):
@@ -78,12 +78,44 @@ def plan_and_optionally_apply(plan_path: Path, extra_args: list[str], apply: boo
     return plan
 
 
+def resolve_domain_flag(cfg: dict, templates_doc: dict, key: str, fallback: bool = False) -> bool:
+    ov = cfg.get("overrides", {})
+    if key in ov:
+        return bool(ov[key])
+    tpl = templates_doc["templates"][cfg.get("template", "default")]
+    if key in tpl:
+        return bool(tpl[key])
+    defaults = templates_doc["defaults"]
+    if key in defaults:
+        return bool(defaults[key])
+    return fallback
+
+
+def sync_dmarc_management(token: str, domains: dict, templates_doc: dict, apply: bool) -> list[str]:
+    changed = []
+    for domain, cfg in sorted(domains.items()):
+        if cfg.get("zone_only", False) or not resolve_domain_flag(cfg, templates_doc, "dmarc_management", False):
+            continue
+        z = cf_get_zone(token, domain)
+        if not z or z.get("status") != "active":
+            continue
+        zid = z["id"]
+        status = cf_get(token, f"zones/{zid}/email/auth/dmarc-reports")
+        if not status.get("enabled"):
+            if apply:
+                cf_patch(token, f"zones/{zid}/email/auth/dmarc-reports", {"enabled": True, "skip_wizard": False})
+                print(f"Enabled DMARC Management for {domain}.")
+            changed.append(domain)
+    return changed
+
+
 def main():
     parser = argparse.ArgumentParser(description="Safe staged Terraform deploy for Cloudflare zones.")
     parser.add_argument("--plan-only", action="store_true", help="Preview and guard plans without applying.")
     args = parser.parse_args()
 
     domains = validate_all(ROOT)
+    templates_doc = load_json_strict(ROOT / "config/templates.json")
     token = get_env("CLOUDFLARE_API_TOKEN", ROOT)
     managed = state_zone_domains()
     new_domains = sorted(d for d in domains if d not in managed)
@@ -104,6 +136,20 @@ def main():
         with tempfile.TemporaryDirectory(prefix="cf-deploy-") as tmpdir:
             tmp = Path(tmpdir)
 
+            if new_domains and managed:
+                stage0_plan_path = tmp / "stage0-existing.tfplan"
+                exclude_arg = f"-var=exclude_domains={json.dumps(new_domains)}"
+                print("Stage 0: syncing existing managed zone(s) before creating new zones...")
+                stage0 = plan_and_optionally_apply(stage0_plan_path, [exclude_arg], apply=not args.plan_only)
+                counts0 = summarize_plan(stage0)
+                if counts0:
+                    mode_label = "planned" if args.plan_only else "applied"
+                    summary.append(f"- **Stage 0 (existing zones {mode_label}):** `{counts0}`")
+                    if args.plan_only:
+                        summary.append(f"- *(Plan-only mode: Stage 1 new zone creation for {', '.join(new_domains)} will run automatically after Stage 0 applies on `main`.)*")
+                        plan_only_stage1_exit = True
+                        return
+
             if new_domains:
                 stage1_plan_path = tmp / "stage1-zones.tfplan"
                 var_arg = f"-var=zone_only_domains={json.dumps(new_domains)}"
@@ -122,9 +168,14 @@ def main():
             counts2 = summarize_plan(stage2)
             mode_label = "planned" if args.plan_only else "applied"
             summary.append(f"- **Full configuration ({mode_label}):** `{counts2 or 'no changes'}`")
+
+            dmarc_changed = sync_dmarc_management(token, domains, templates_doc, apply=not args.plan_only)
+            if dmarc_changed:
+                dmarc_label = "would enable" if args.plan_only else "enabled"
+                summary.append(f"- **DMARC Management ({dmarc_label}):** {', '.join(dmarc_changed)}")
     finally:
         if not plan_only_stage1_exit:
-            summary.extend(["", "| Domain | Status | Nameservers | Post-activation (RUM + Email) |", "| --- | --- | --- | --- |"])
+            summary.extend(["", "| Domain | Status | Nameservers | Post-activation (RUM + Email + DMARC) |", "| --- | --- | --- | --- |"])
             for domain in sorted(domains):
                 try:
                     z = cf_get_zone(token, domain)

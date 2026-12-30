@@ -29,7 +29,7 @@ class ValidateInputsTests(unittest.TestCase):
                     {
                         "a.com": {},
                         "b.com": {"template": "firebase-web"},
-                        "c.com": {"template": "firebase-www", "overrides": {"email_routing": False, "web_analytics": False}},
+                        "c.com": {"template": "firebase-www", "overrides": {"email_routing": False, "web_analytics": False, "dmarc_management": False}},
                         "d.com": {
                             "presets": ["firebase"],
                             "overrides": {

@@ -35,11 +35,17 @@ variable "zone_only_domains" {
   default = []
 }
 
+variable "exclude_domains" {
+  type    = set(string)
+  default = []
+}
+
 locals {
-  domains = jsondecode(file("${path.root}/config/domains.json"))
-  config  = jsondecode(file("${path.root}/config/templates.json"))
-  servers = jsondecode(file("${path.root}/config/servers.json"))
-  presets = try(local.config.presets, {})
+  raw_domains = jsondecode(file("${path.root}/config/domains.json"))
+  domains     = { for name, cfg in local.raw_domains : name => cfg if !contains(var.exclude_domains, name) }
+  config      = jsondecode(file("${path.root}/config/templates.json"))
+  servers     = jsondecode(file("${path.root}/config/servers.json"))
+  presets     = try(local.config.presets, {})
 
   domain_templates = {
     for name, domain in local.domains :

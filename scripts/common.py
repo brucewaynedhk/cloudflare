@@ -37,21 +37,41 @@ def get_env(name: str, root: Path = ROOT) -> str:
     return val
 
 
-def cf_get(token: str, path_or_url: str, params: dict | None = None, timeout: int = DEFAULT_TIMEOUT):
+def cf_request(
+    token: str,
+    method: str,
+    path_or_url: str,
+    payload: dict | None = None,
+    params: dict | None = None,
+    timeout: int = DEFAULT_TIMEOUT,
+):
     url = path_or_url if path_or_url.startswith("https://") else f"https://api.cloudflare.com/client/v4/{path_or_url.lstrip('/')}"
     if params:
         sep = "&" if "?" in url else "?"
         url = f"{url}{sep}{urllib.parse.urlencode(params)}"
-    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
+    headers = {"Authorization": f"Bearer {token}"}
+    data_bytes = None
+    if payload is not None:
+        headers["Content-Type"] = "application/json"
+        data_bytes = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(url, data=data_bytes, headers=headers, method=method)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             data = json.loads(resp.read())
     except urllib.error.HTTPError as err:
         body = err.read().decode("utf-8", "replace")[:300]
-        raise RuntimeError(f"Cloudflare API HTTP {err.code} on {url}: {body}") from err
+        raise RuntimeError(f"Cloudflare API HTTP {err.code} on {method} {url}: {body}") from err
     if not data.get("success"):
-        raise RuntimeError(f"Cloudflare API error on {url}: {data.get('errors')}")
+        raise RuntimeError(f"Cloudflare API error on {method} {url}: {data.get('errors')}")
     return data["result"]
+
+
+def cf_get(token: str, path_or_url: str, params: dict | None = None, timeout: int = DEFAULT_TIMEOUT):
+    return cf_request(token, "GET", path_or_url, params=params, timeout=timeout)
+
+
+def cf_patch(token: str, path_or_url: str, payload: dict, timeout: int = DEFAULT_TIMEOUT):
+    return cf_request(token, "PATCH", path_or_url, payload=payload, timeout=timeout)
 
 
 def cf_get_zone(token: str, domain: str):

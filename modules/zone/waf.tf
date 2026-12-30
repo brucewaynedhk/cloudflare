@@ -138,6 +138,7 @@ resource "cloudflare_ruleset" "protection" {
   rules   = each.value.rules
 
   lifecycle {
+    ignore_changes = [name]
     precondition {
       condition = alltrue([
         for ref in keys(var.rule_expressions) :

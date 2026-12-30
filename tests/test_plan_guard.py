@@ -44,7 +44,23 @@ class PlanGuardTests(unittest.TestCase):
                 "after": {"setting_id": "ssl", "value": "flexible", "modified_on": "2026-12-31T00:00:00Z"},
             },
         }
-        check_plan({**plan("create"), "resource_drift": [zone_drift, setting_meta_drift]})
+        rum_snippet_drift = {
+            "type": "cloudflare_web_analytics_site",
+            "change": {
+                "actions": ["update"],
+                "before": {"auto_install": True, "snippet": "<script>a</script>"},
+                "after": {"auto_install": True, "snippet": "<script>b</script>"},
+            },
+        }
+        email_ready_drift = {
+            "type": "cloudflare_email_routing_settings",
+            "change": {
+                "actions": ["update"],
+                "before": {"status": None, "modified": "2026-12-31T00:00:00Z"},
+                "after": {"status": "ready", "modified": "2026-12-31T00:00:03Z"},
+            },
+        }
+        check_plan({**plan("create"), "resource_drift": [zone_drift, setting_meta_drift, rum_snippet_drift, email_ready_drift]})
 
         # Non-activation status transitions or value/config attribute drift must still fail.
         bad_status = {

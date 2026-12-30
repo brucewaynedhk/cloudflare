@@ -8,7 +8,7 @@ Modular Terraform and GitHub Actions automation for provisioning and managing Cl
 - **Layered inheritance:** Settings, DNS records, WAF rules, and features inherit in order: `defaults` → `presets` → `templates.<name>` → `overrides` (omitting `template` uses `"default"`).
 - **Universal DNS & WAF:** Supports `A`, `AAAA`, `CNAME` (local labels or external FQDNs), `TXT`, and `MX` records with optional TTL/priority, plus per-domain WAF expression overrides for any rule `ref`.
 - **Safe two-stage onboarding:** Automatically creates new zones first, outputs assigned nameservers, then applies DNS, zone settings, Bot Fight Mode, custom WAF rules, and rate limiting.
-- **Activation-gated features:** Web Analytics (RUM auto-install) and Email Routing (MX/SPF/DKIM + catch-all forwarding) activate automatically once a zone's nameservers are delegated and Cloudflare marks the zone `active`.
+- **Activation-gated features:** Web Analytics (RUM auto-install), Email Routing (MX/SPF/DKIM + catch-all forwarding), and DMARC Management (`_dmarc` TXT + reporting) activate automatically once a zone's nameservers are delegated and Cloudflare marks the zone `active`.
 - **Plan guardrails:** Every `apply` runs through `scripts/plan_guard.py` via `scripts/terraform`, blocking destructive actions, unexpected drift, incomplete plans, mixed imports, and accidental WAF rule removals or disables.
 - **Remote state on Cloudflare R2:** Uses Terraform's native S3 backend with lockfile support (`use_lockfile = true`) and serialized GitHub Actions concurrency.
 
@@ -107,7 +107,7 @@ Add an entry to `config/domains.json`:
 1. **Commit and push to `main`** (or open a PR first to preview changes via `PR Preview`).
 2. **`Deploy Cloudflare Zones`** validates inputs, runs tests, creates any new zone(s) in Stage 1, applies DNS/settings/WAF/Bot Fight Mode in Stage 2, and prints the assigned nameservers in the workflow summary.
 3. **Update nameservers at your registrar** to the assigned Cloudflare nameservers.
-4. Once Cloudflare marks the domain **Active**, run **Actions → Deploy Cloudflare Zones → Run workflow** to automatically enable **Web Analytics (RUM)** and **Email Routing**.
+4. Once Cloudflare marks the domain **Active**, run **Actions → Deploy Cloudflare Zones → Run workflow** to automatically enable **Web Analytics (RUM)**, **Email Routing**, and **DMARC Management**.
 
 *(Keep new zone additions in a separate commit from config edits to existing zones so Stage 1 zone creation stays isolated.)*
 

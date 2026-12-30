@@ -21,6 +21,7 @@ ALLOWED_OVERRIDE_KEYS = {
     "bot_fight_mode",
     "web_analytics",
     "email_routing",
+    "dmarc_management",
     "email",
 }
 ALLOWED_SETTINGS = {
@@ -173,7 +174,7 @@ def validate_all(root: Path):
         if extra_ov:
             raise ValueError(f"Domain '{domain}' has unknown override keys: {sorted(extra_ov)}")
 
-        for flag in ("bot_fight_mode", "web_analytics", "email_routing"):
+        for flag in ("bot_fight_mode", "web_analytics", "email_routing", "dmarc_management"):
             if flag in overrides and not isinstance(overrides[flag], bool):
                 raise ValueError(f"Domain '{domain}' override '{flag}' must be boolean.")
 

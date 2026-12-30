@@ -36,7 +36,6 @@ resource "cloudflare_email_routing_dns" "this" {
   count = local.email_routing_active ? 1 : 0
 
   zone_id = cloudflare_zone.this.id
-  name    = cloudflare_zone.this.name
 }
 
 resource "cloudflare_email_routing_settings" "this" {
