@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from common import load_dotenv  # noqa: E402
+
+os.chdir(ROOT)
+os.umask(0o077)
+
+names = {
+    "CLOUDFLARE_API_TOKEN": "CLOUDFLARE_API_TOKEN",
+    "TF_VAR_ACCOUNT_ID": "TF_VAR_account_id",
+    "TF_VAR_EMAIL_DESTINATIONS": "TF_VAR_email_destinations",
+    "R2_ENDPOINT_URL_S3": "AWS_ENDPOINT_URL_S3",
+    "R2_ACCESS_KEY_ID": "AWS_ACCESS_KEY_ID",
+    "R2_SECRET_ACCESS_KEY": "AWS_SECRET_ACCESS_KEY",
+}
+env = load_dotenv(ROOT, set(names))
+
+for key, target in names.items():
+    if not env.get(key):
+        sys.exit(f"Missing {key}")
+    env[target] = env.pop(key)
+
+account = env["TF_VAR_account_id"]
+endpoint = env["AWS_ENDPOINT_URL_S3"].rstrip("/")
+if not re.fullmatch(r"[0-9a-f]{32}", account):
+    sys.exit("Invalid TF_VAR_ACCOUNT_ID")
+if not re.fullmatch(rf"https://{account}(?:\.(?:eu|fedramp|us))?\.r2\.cloudflarestorage\.com", endpoint):
+    sys.exit("R2_ENDPOINT_URL_S3 must be the R2 endpoint for TF_VAR_ACCOUNT_ID")
+env["AWS_ENDPOINT_URL_S3"] = endpoint
+
+binary = ROOT / ".tools/terraform"
+binary = str(binary) if binary.is_file() else "terraform"
+args = sys.argv[1:]
+if any(arg.startswith("-chdir") for arg in args):
+    sys.exit("This launcher only runs in the project root.")
+if args and args[0] == "destroy":
+    sys.exit("Destroy is disabled in this launcher.")
+if args and args[0] == "apply":
+    from plan_guard import check_plan
+
+    if len(args) < 2 or not Path(args[-1]).is_file() or args[-1].startswith("-"):
+        sys.exit("Apply requires a reviewed, saved Terraform plan.")
+    result = subprocess.run([binary, "show", "-json", args[-1]], env=env, stdout=subprocess.PIPE)
+    if result.returncode:
+        sys.exit("Could not inspect the saved plan.")
+    try:
+        check_plan(json.loads(result.stdout))
+    except (KeyError, ValueError, TypeError, AttributeError) as error:
+        sys.exit(f"Plan rejected: {error}")
+os.execvpe(binary, ["terraform", *args], env)
