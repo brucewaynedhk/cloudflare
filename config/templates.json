@@ -32,6 +32,12 @@
     "web_analytics": true,
     "email_routing": true,
     "dmarc_management": true,
+    "r2_domains": {
+      "cdn": {
+        "bucket": "web-assets",
+        "min_tls": "1.0"
+      }
+    },
     "email": {
       "catch_all": {
         "enabled": true,

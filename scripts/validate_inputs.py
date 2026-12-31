@@ -13,6 +13,7 @@ ALLOWED_TOP_KEYS = {"defaults", "presets", "templates"}
 ALLOWED_DOMAIN_KEYS = {"template", "presets", "zone_only", "overrides"}
 ALLOWED_OVERRIDE_KEYS = {
     "records",
+    "r2_domains",
     "settings",
     "rate_limit",
     "rule_expressions",
@@ -24,6 +25,8 @@ ALLOWED_OVERRIDE_KEYS = {
     "dmarc_management",
     "email",
 }
+BUCKET_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$")
+ALLOWED_MIN_TLS = {"1.0", "1.1", "1.2", "1.3"}
 ALLOWED_SETTINGS = {
     "ssl",
     "always_use_https",
@@ -255,6 +258,30 @@ def validate_all(root: Path):
                     raise ValueError(f"Domain '{domain}' MX record '{label}' must be unproxied with valid host and priority.")
             else:
                 raise ValueError(f"Domain '{domain}' record '{label}' has unsupported type '{rtype}'.")
+
+        merged_r2 = {}
+        r2_sources = [defaults.get("r2_domains", {})]
+        for p in domain_preset_names:
+            r2_sources.append(presets[p].get("r2_domains", {}))
+        r2_sources.append(templates[template_name].get("r2_domains", {}))
+        for src in r2_sources:
+            for label, r2cfg in src.items():
+                merged_r2[label] = dict(r2cfg)
+        for label, r2cfg in overrides.get("r2_domains", {}).items():
+            if not isinstance(r2cfg, dict):
+                raise ValueError(f"Domain '{domain}' r2_domains override '{label}' must be an object.")
+            merged_r2[label] = {**merged_r2.get(label, {}), **r2cfg}
+
+        for label, r2cfg in merged_r2.items():
+            if label != "@" and (label.startswith("*") or not LABEL_RE.match(label)):
+                raise ValueError(f"Domain '{domain}' r2_domains label '{label}' is invalid.")
+            bucket = r2cfg.get("bucket")
+            if not isinstance(bucket, str) or not BUCKET_RE.match(bucket):
+                raise ValueError(f"Domain '{domain}' r2_domains '{label}' has invalid bucket '{bucket}'.")
+            if "enabled" in r2cfg and not isinstance(r2cfg["enabled"], bool):
+                raise ValueError(f"Domain '{domain}' r2_domains '{label}' enabled must be boolean.")
+            if "min_tls" in r2cfg and r2cfg["min_tls"] is not None and r2cfg["min_tls"] not in ALLOWED_MIN_TLS:
+                raise ValueError(f"Domain '{domain}' r2_domains '{label}' has invalid min_tls '{r2cfg['min_tls']}'.")
 
     return domains
 

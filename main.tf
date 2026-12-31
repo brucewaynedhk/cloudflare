@@ -70,6 +70,30 @@ locals {
     for name, names in local.domain_presets :
     name => merge([for p in names : try(local.presets[p].settings, {})]...)
   }
+  preset_r2_domains = {
+    for name, names in local.domain_presets :
+    name => merge([for p in names : try(local.presets[p].r2_domains, {})]...)
+  }
+  r2_domains = {
+    for name, domain in local.domains : name => {
+      for label, cfg in merge(
+        try(local.config.defaults.r2_domains, {}),
+        local.preset_r2_domains[name],
+        try(local.config.templates[local.domain_templates[name]].r2_domains, {})
+      ) :
+      label => merge(cfg, try(domain.overrides.r2_domains[label], {}))
+    }
+  }
+  extra_r2_domains = {
+    for name, domain in local.domains : name => {
+      for label, cfg in try(domain.overrides.r2_domains, {}) :
+      label => cfg if !contains(keys(local.r2_domains[name]), label)
+    }
+  }
+  all_r2_domains = {
+    for name in keys(local.domains) :
+    name => merge(local.r2_domains[name], local.extra_r2_domains[name])
+  }
   records = {
     for name, domain in local.domains : name => {
       for label, record in merge(
@@ -176,6 +200,13 @@ module "zone" {
       proxied  = try(record.proxied, false)
       ttl      = try(record.ttl, 1)
       priority = try(record.priority, null)
+    } if !local.zone_only[each.key]
+  }
+  r2_domains = {
+    for label, cfg in local.all_r2_domains[each.key] : label => {
+      bucket  = cfg.bucket
+      enabled = try(cfg.enabled, true)
+      min_tls = try(cfg.min_tls, "1.0")
     } if !local.zone_only[each.key]
   }
 }

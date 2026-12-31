@@ -8,7 +8,7 @@ Modular Terraform and GitHub Actions automation for provisioning and managing Cl
 - **Layered inheritance:** Settings, DNS records, WAF rules, and features inherit in order: `defaults` → `presets` → `templates.<name>` → `overrides` (omitting `template` uses `"default"`).
 - **Universal DNS & WAF:** Supports `A`, `AAAA`, `CNAME` (local labels or external FQDNs), `TXT`, and `MX` records with optional TTL/priority, plus per-domain WAF expression overrides for any rule `ref`.
 - **Safe two-stage onboarding:** Automatically creates new zones first, outputs assigned nameservers, then applies DNS, zone settings, Bot Fight Mode, custom WAF rules, and rate limiting.
-- **Activation-gated features:** Web Analytics (RUM auto-install), Email Routing (MX/SPF/DKIM + catch-all forwarding), and DMARC Management (`_dmarc` TXT + reporting) activate automatically once a zone's nameservers are delegated and Cloudflare marks the zone `active`.
+- **Activation-gated features:** Web Analytics (RUM auto-install), Email Routing (MX/SPF/DKIM + catch-all forwarding), DMARC Management (`_dmarc` TXT + reporting), and R2 Custom Domains (`cdn.<domain>` → `web-assets`) activate automatically once a zone's nameservers are delegated and Cloudflare marks the zone `active`.
 - **Plan guardrails:** Every `apply` runs through `scripts/plan_guard.py` via `scripts/terraform`, blocking destructive actions, unexpected drift, incomplete plans, mixed imports, and accidental WAF rule removals or disables.
 - **Remote state on Cloudflare R2:** Uses Terraform's native S3 backend with lockfile support (`use_lockfile = true`) and serialized GitHub Actions concurrency.
 
@@ -23,6 +23,7 @@ Modular Terraform and GitHub Actions automation for provisioning and managing Cl
 ├── modules/zone/
 │   ├── main.tf               # Zone resource and nameserver output
 │   ├── dns.tf                # DNS record management and validation
+│   ├── r2.tf                 # Activation-gated R2 custom domains (e.g. cdn.<domain>)
 │   ├── settings.tf           # Zone settings + activation-gated Web Analytics (RUM)
 │   ├── waf.tf                # Bot Fight Mode, custom WAF rules, rate limiting
 │   └── email.tf              # Activation-gated Email Routing (DNS, settings, catch-all)
@@ -55,6 +56,7 @@ Create a scoped Cloudflare API token with:
 
 - **Account**
   - `Account Settings`: **Read**, **Edit** *(required by Cloudflare for Web Analytics / RUM)*
+  - `Workers R2 Storage`: **Read**, **Edit** *(required for R2 Custom Domains)*
 - **Zone**
   - `Zone`: **Read**, **Edit**
   - `Zone Settings`: **Read**, **Edit**

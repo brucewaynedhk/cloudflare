@@ -14,6 +14,7 @@ ZONE_COMPUTED_DRIFT_FIELDS = {
 SETTING_COMPUTED_DRIFT_FIELDS = {"modified_on", "editable", "time_remaining"}
 WEB_ANALYTICS_COMPUTED_DRIFT_FIELDS = {"snippet", "rules", "ruleset", "created"}
 EMAIL_ROUTING_COMPUTED_DRIFT_FIELDS = {"modified", "status"}
+R2_CUSTOM_DOMAIN_COMPUTED_DRIFT_FIELDS = {"status", "zone_name", "jurisdiction"}
 
 
 def is_benign_drift(item):
@@ -46,6 +47,8 @@ def is_benign_drift(item):
         if "status" in changed_keys:
             return after.get("status") == "ready"
         return True
+    if rtype == "cloudflare_r2_custom_domain":
+        return changed_keys.issubset(R2_CUSTOM_DOMAIN_COMPUTED_DRIFT_FIELDS)
     return False
 
 

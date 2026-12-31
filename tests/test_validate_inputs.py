@@ -29,7 +29,15 @@ class ValidateInputsTests(unittest.TestCase):
                     {
                         "a.com": {},
                         "b.com": {"template": "firebase-web"},
-                        "c.com": {"template": "firebase-www", "overrides": {"email_routing": False, "web_analytics": False, "dmarc_management": False}},
+                        "c.com": {
+                            "template": "firebase-www",
+                            "overrides": {
+                                "email_routing": False,
+                                "web_analytics": False,
+                                "dmarc_management": False,
+                                "r2_domains": {"cdn": {"enabled": False}, "assets": {"bucket": "web-assets", "min_tls": "1.2"}},
+                            },
+                        },
                         "d.com": {
                             "presets": ["firebase"],
                             "overrides": {
@@ -62,6 +70,8 @@ class ValidateInputsTests(unittest.TestCase):
                 json.dumps({"a.com": {"overrides": {"rule_expressions": {"unknown_ref": "(true)"}}}}),
                 json.dumps({"a.com": {"overrides": {"records": {"mx1": {"type": "MX", "name": "@", "content": "mail.example.net"}}}}}),
                 json.dumps({"a.com": {"overrides": {"records": {"bad_ttl": {"type": "A", "content": "1.2.3.4", "ttl": 30}}}}}),
+                json.dumps({"a.com": {"overrides": {"r2_domains": {"cdn": {"bucket": "INVALID_BUCKET"}}}}}),
+                json.dumps({"a.com": {"overrides": {"r2_domains": {"cdn": {"min_tls": "1.4"}}}}}),
                 json.dumps(
                     {
                         "a.com": {

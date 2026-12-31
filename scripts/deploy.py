@@ -175,7 +175,7 @@ def main():
                 summary.append(f"- **DMARC Management ({dmarc_label}):** {', '.join(dmarc_changed)}")
     finally:
         if not plan_only_stage1_exit:
-            summary.extend(["", "| Domain | Status | Nameservers | Post-activation (RUM + Email + DMARC) |", "| --- | --- | --- | --- |"])
+            summary.extend(["", "| Domain | Status | Nameservers | Post-activation (RUM + Email + DMARC + R2) |", "| --- | --- | --- | --- |"])
             for domain in sorted(domains):
                 try:
                     z = cf_get_zone(token, domain)
